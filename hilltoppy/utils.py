@@ -269,10 +269,10 @@ def convert_value(text):
 
     """
     if text is not None:
-        val = text.encode('ascii', 'ignore').decode()
+        val = text
 
         if val in ['False', 'True']:
-            val = bool(val)
+            val = val == 'True'
         elif val == '-0':
             val = None
         else:

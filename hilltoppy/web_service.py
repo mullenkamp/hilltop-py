@@ -13,7 +13,7 @@ from hilltoppy.utils import convert_value, DataSource, Measurement, get_hilltop_
 ### Functions
 
 
-def site_list(base_url, hts, location=None, measurement=None, collection=None, site_parameters=None, timeout=60, **kwargs):
+def site_list(base_url, hts, location=None, measurement=None, collection=None, site_parameters=None, timeout=60, convert=True, **kwargs):
     """
     SiteList request function. Returns a list of sites associated with the hts file.
 
@@ -31,6 +31,8 @@ def site_list(base_url, hts, location=None, measurement=None, collection=None, s
         A list of the site parameters to be returned with the SiteList request. Make a call to site_info to find all of the possible options.
     timeout : int
         The http request timeout in seconds.
+    convert : bool
+        If True (the default), each value is passed through ``convert_value``, which turns numeric and date-like text into numbers and Timestamps. If False, each value is the element's raw text (None when empty), so identifiers such as ``"01234"`` and text such as ``"7m"`` come back unchanged.
     **kwargs
         Optional keyword arguments passed to requests.
 
@@ -49,7 +51,7 @@ def site_list(base_url, hts, location=None, measurement=None, collection=None, s
             name = s.attrib['Name']
             site_dict = {'SiteName': name}
             for data in s:
-                site_dict[data.tag] = convert_value(data.text)
+                site_dict[data.tag] = convert_value(data.text) if convert else data.text
             sites_list.append(site_dict)
 
         sites_df = pd.DataFrame(sites_list)
@@ -59,7 +61,7 @@ def site_list(base_url, hts, location=None, measurement=None, collection=None, s
     return sites_df
 
 
-def site_info(base_url, hts, site, timeout=60, **kwargs):
+def site_info(base_url, hts, site, timeout=60, convert=True, **kwargs):
     """
     SiteInfo request function. Returns all of the site data for a specific site. The Hilltop sites table has tons of fields, so you never know what you're going to get.
 
@@ -73,6 +75,8 @@ def site_info(base_url, hts, site, timeout=60, **kwargs):
         The site to be extracted.
     timeout : int
         The http request timeout in seconds.
+    convert : bool
+        If True (the default), each value is passed through ``convert_value``, which turns numeric and date-like text into numbers and Timestamps. If False, each value is the element's raw text (None when empty), so identifiers such as ``"01234"`` and text such as ``"7m"`` come back unchanged.
     **kwargs
         Optional keyword arguments passed to requests.
 
@@ -90,7 +94,7 @@ def site_info(base_url, hts, site, timeout=60, **kwargs):
         for data in site_tree:
             key = data.tag
             if data.text is not None:
-                val = convert_value(data.text)
+                val = convert_value(data.text) if convert else data.text
 
                 data_dict[key] = val
 
@@ -131,7 +135,7 @@ def collection_list(base_url, hts, timeout=60, **kwargs):
             colname = colitem.attrib['Name']
             data_list = []
             for site in colitem:
-                row = dict([(col.tag, col.text.encode('ascii', 'ignore').decode()) for col in site if col.text is not None])
+                row = dict([(col.tag, col.text) for col in site if col.text is not None])
                 # if 'Measurement' in row:
                 #     row['Measurement'] = row['Measurement'].lower()
                 data_list.append(row)
@@ -183,7 +187,7 @@ def measurement_list(base_url, hts, site, measurement=None, timeout=60, **kwargs
 
     if data_sources:
         for d in data_sources:
-            ds_dict = {c.tag: c.text.encode('ascii', 'ignore').decode() for c in d if c.text is not None}
+            ds_dict = {c.tag: c.text for c in d if c.text is not None}
             if 'DataType' in ds_dict:
                 if not ds_dict['DataType'] in ['HydSection', 'HydFacecard']:
                     ds_dict['SiteName'] = site
@@ -289,7 +293,7 @@ def get_data(base_url, hts, site, measurement, from_date=None, to_date=None, agg
     if meas1 is not None:
         ## Parse the data source and associated measurements
         ds = meas1.find('DataSource')
-        ds_dict = {c.tag: c.text.encode('ascii', 'ignore').decode() for c in ds if c.text is not None}
+        ds_dict = {c.tag: c.text for c in ds if c.text is not None}
         ds_dict['SiteName'] = site
         data_source_name = ds.attrib['Name']
 
@@ -341,7 +345,7 @@ def get_data(base_url, hts, site, measurement, from_date=None, to_date=None, agg
         append = data_list.append
 
         for val in data1:
-            time = val.find('T').text.encode('ascii', 'ignore').decode()
+            time = val.find('T').text
 
             val_dict = {'Time': time}
 

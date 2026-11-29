@@ -55,7 +55,7 @@ class Hilltop(object):
         self.available_sites = sites
 
 
-    def get_site_list(self, location: Union[str, bool] = None, measurement: str = None, collection: str = None, site_parameters: List[str] = None):
+    def get_site_list(self, location: Union[str, bool] = None, measurement: str = None, collection: str = None, site_parameters: List[str] = None, convert: bool = True):
         """
         SiteList request function. Returns a list of sites associated with the hts file.
 
@@ -69,12 +69,14 @@ class Hilltop(object):
             Get site list via a collection.
         site_parameters : list or None
             A list of the site parameters to be returned with the SiteList request. Make a call to site_info to find all of the possible options.
+        convert : bool
+            If True (the default), each value is passed through ``convert_value``, which turns numeric and date-like text into numbers and Timestamps. If False, each value is the element's raw text, so identifiers such as ``"01234"`` and text such as ``"7m"`` come back unchanged.
 
         Returns
         -------
         DataFrame
         """
-        return ws.site_list(self.base_url, self.hts, location=location, measurement=measurement, collection=collection, site_parameters=site_parameters, timeout=self.timeout, **self._requests_kwargs)
+        return ws.site_list(self.base_url, self.hts, location=location, measurement=measurement, collection=collection, site_parameters=site_parameters, timeout=self.timeout, convert=convert, **self._requests_kwargs)
 
 
     def get_measurement_names(self, detailed=False):
@@ -128,7 +130,7 @@ class Hilltop(object):
         return meas_df
 
 
-    def _get_site_info_single(self, site):
+    def _get_site_info_single(self, site, convert=True):
         """
         SiteInfo request function. Returns all of the site data for a specific site. The Hilltop sites table has tons of fields, so you never know what you're going to get.
 
@@ -145,10 +147,10 @@ class Hilltop(object):
         if site not in self.available_sites:
             raise ValueError('Requested site is not in hts file.')
 
-        return ws.site_info(self.base_url, self.hts, site, timeout=self.timeout, **self._requests_kwargs)
+        return ws.site_info(self.base_url, self.hts, site, timeout=self.timeout, convert=convert, **self._requests_kwargs)
 
 
-    def get_site_info(self, sites: Union[str, List[str]] = None):
+    def get_site_info(self, sites: Union[str, List[str]] = None, convert: bool = True):
         """
         SiteInfo request function. Returns all of the site data for a specific site. The Hilltop sites table has tons of fields, so you never know what you're going to get.
 
@@ -156,20 +158,22 @@ class Hilltop(object):
         ----------
         sites : str, list of str, or None
             The site(s) to get the site info. You can pass a single site as a string, a list of sites, or None to get the site info for all available sites in the hts file.
+        convert : bool
+            If True (the default), each value is passed through ``convert_value``, which turns numeric and date-like text into numbers and Timestamps. If False, each value is the element's raw text, so identifiers such as ``"01234"`` and text such as ``"7m"`` come back unchanged.
 
         Returns
         -------
         DataFrame
         """
         if isinstance(sites, str):
-            sites_df = self._get_site_info_single(sites)
+            sites_df = self._get_site_info_single(sites, convert=convert)
         else:
             if sites is None:
                 sites = self.available_sites.copy()
 
             sites_df_list = []
             for site in sites:
-                sites_df0 = self._get_site_info_single(site)
+                sites_df0 = self._get_site_info_single(site, convert=convert)
                 sites_df_list.append(sites_df0)
             sites_df = pd.concat(sites_df_list)
 
@@ -261,7 +265,7 @@ class Hilltop(object):
         return m_df
 
 
-    def _get_data_single(self, site, measurement, from_date=None, to_date=None, agg_method=None, agg_interval=None, alignment='00:00', quality_codes=False, apply_precision=False, tstype=None):
+    def _get_data_single(self, site, measurement, from_date=None, to_date=None, agg_method=None, agg_interval=None, alignment='00:00', quality_codes=False, apply_precision=False, tstype=None, raise_errors=False):
         """
         Method to query a Hilltop web server for time series data associated with a Site and Measurement.
 
@@ -304,6 +308,8 @@ class Hilltop(object):
             _ = self._get_measurement_list_single(site, measurement)
 
         if measurement.lower() not in self._measurements[site]:
+            if raise_errors:
+                raise ValueError(f'Measurement {measurement!r} is not in the MeasurementList of site {site!r}.')
             return pd.DataFrame(columns=['SiteName', 'MeasurementName', 'Time'])
 
         ## Determine what response format to use
@@ -323,6 +329,14 @@ class Hilltop(object):
         ## Request data and load in xml
         tree1 = get_hilltop_xml(url, timeout=self.timeout, **self._requests_kwargs)
 
+        if raise_errors:
+            # any <Error>, however deeply nested, and any reply that is not a Hilltop document (a web
+            # server's error page that parses as XML), so a failure is never taken for an empty window
+            err = tree1.find('.//Error')
+            if err is not None:
+                raise ValueError(err.text)
+            if tree1.tag != 'Hilltop' and tree1.find('Measurement') is None:
+                raise ValueError(f'Unexpected reply: the root element is <{tree1.tag}>, not <Hilltop>.')
         if tree1.find('Error') is not None:
             return pd.DataFrame(columns=['SiteName', 'MeasurementName', 'Time'])
         meas1 = tree1.find('Measurement')
@@ -337,7 +351,7 @@ class Hilltop(object):
                 append = data_list.append
 
                 for val in data1:
-                    val_text = val.text.encode('ascii', 'ignore').decode()
+                    val_text = val.text
                     mowsecs = int(val_text.split(' ')[0])
                     time = convert_mowsecs(mowsecs)
 
@@ -364,7 +378,7 @@ class Hilltop(object):
                 append = data_list.append
 
                 for val in data1:
-                    time = val.find('T').text.encode('ascii', 'ignore').decode()
+                    time = val.find('T').text
 
                     val_dict = {'Time': time}
 
@@ -428,7 +442,7 @@ class Hilltop(object):
         return output1
 
 
-    def get_data(self, sites: Union[str, List[str]], measurements: Union[str, List[str]], from_date: str = None, to_date: str = None, agg_method: str = None, agg_interval: str = None, alignment: str = '00:00', quality_codes: bool = False, apply_precision: bool = False, tstype: str = None):
+    def get_data(self, sites: Union[str, List[str]], measurements: Union[str, List[str]], from_date: str = None, to_date: str = None, agg_method: str = None, agg_interval: str = None, alignment: str = '00:00', quality_codes: bool = False, apply_precision: bool = False, tstype: str = None, raise_errors: bool = False):
         """
         Method to query a Hilltop web server for time series data associated with a Site and Measurement.
 
@@ -454,6 +468,8 @@ class Hilltop(object):
             Should the precision according to Hilltop be applied to the data? Only use True if you're confident that Hilltop stores the correct precision, because it is not always correct.
         tstype : str or None
             The time series type; one of Standard, Check, or Quality.
+        raise_errors : bool
+            If False (the default), an error returns an empty DataFrame, as before. If True, a server <Error> (anywhere in the reply) raises ValueError with the server's own text, and so do a reply that is not a Hilltop document and a measurement that is not in the site's MeasurementList. Use it to tell "no data in this window" from a request that cannot succeed.
 
         Returns
         -------
@@ -467,7 +483,7 @@ class Hilltop(object):
         res_df_list = []
         for site in sites:
             for measurement in measurements:
-                res_df0 = self._get_data_single(site, measurement, from_date=from_date, to_date=to_date, agg_method=agg_method, agg_interval=agg_interval, alignment=alignment, quality_codes=quality_codes, apply_precision=apply_precision, tstype=tstype)
+                res_df0 = self._get_data_single(site, measurement, from_date=from_date, to_date=to_date, agg_method=agg_method, agg_interval=agg_interval, alignment=alignment, quality_codes=quality_codes, apply_precision=apply_precision, tstype=tstype, raise_errors=raise_errors)
                 res_df_list.append(res_df0)
 
         res_df = pd.concat(res_df_list)

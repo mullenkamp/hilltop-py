@@ -80,6 +80,8 @@ Using the get_site_info method on one or more sites will allow you to get a lot 
 
   site_data
 
+By default, get_site_list and get_site_info convert each value: numeric text becomes a number and date-like text a Timestamp. Pass convert=False to get each value as the server's raw text instead. Use it for identifiers that must keep their exact form (a SiteID of "01234") and for free text that conversion would misread (an Altitude of "7m" parses as a time of day).
+
 
 A Hilltop **Collection** groups one or more sites together. You can access all of the collections and associated sites via the get_collection_list method. Note that not all hts files (and organisations) have collections.
 
@@ -131,6 +133,8 @@ Once you know the Site Name and Measurement Name you want time series data for, 
 
 
 In addition to the time series value associated with the site and measurement, all other auxilliary data associated with the SiteName, MeasurementName, and Time will be returned. These auxilliary data can vary quite a bit and might not be consistant from one Regional Council to another.
+
+By default, get_data returns an empty DataFrame when the server answers with an error, and when the measurement is not in the site's MeasurementList. An empty window and a request that cannot succeed then look the same. Pass raise_errors=True to raise a ValueError instead. A server error is raised with the server's own text, for example "No data from 1-Jan-2030 00:00:00 to 2-Jan-2030 00:00:00".
 
 If you run into an issue with your Hilltop server, you can debug via the browser by using the build_url function.
 
