@@ -156,10 +156,14 @@ def test_site_list_raw_strings(server):
     assert row['FirstSynonym'] is None or pd.isna(row['FirstSynonym'])  # an empty element is missing
 
 
-def test_site_list_default_turns_7m_into_a_timestamp(server):
-    # the reason convert=False exists: '7m' parses as a time of day
+def test_site_list_default_converts_as_convert_value_does(server):
+    # the reason convert=False exists: by default '7m' goes through convert_value, whose result
+    # depends on pandas (pandas 3 parses it as a time of day, 1-01-01 00:07; pandas 2 leaves the
+    # text). The raw text is pinned in test_site_list_raw_strings.
     df = web_service.site_list(BASE, HTS, site_parameters=['Altitude'])
-    assert isinstance(df.iloc[0]['Altitude'], pd.Timestamp)
+    expected = convert_value('7m')
+    assert df.iloc[0]['Altitude'] == expected
+    assert type(df.iloc[0]['Altitude']) is type(expected)
 
 
 def test_site_info_raw_strings(server):
