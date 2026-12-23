@@ -46,7 +46,7 @@ The next step is to initialise the **Hilltop class**. This checks to see if the 
   ht = Hilltop(base_url, hts)
 
 
-The Hilltop class uses the requests python package for sending and recieving data. You can pass any keyword args when initialising the Hilltop class to the requests.get function. For example, there are a couple Regional Councils that have issues with their SSL certificates. To make the Hilltop class work in this situation, you'll need to pass the verify=False parameter to the Hilltop class. But only do this if you have to. 
+The Hilltop class uses the requests python package for sending and receiving data. You can pass any keyword args when initialising the Hilltop class to the requests.get function. For example, there are a couple Regional Councils that have issues with their SSL certificates. To make the Hilltop class work in this situation, you'll need to pass the verify=False parameter to the Hilltop class. But only do this if you have to. 
 
 .. code:: python
 
@@ -147,7 +147,7 @@ Once you know the Site Name and Measurement Name you want time series data for, 
   tsdata.head()
 
 
-In addition to the time series value associated with the site and measurement, all other auxilliary data associated with the SiteName, MeasurementName, and Time will be returned. These auxilliary data can vary quite a bit and might not be consistant from one Regional Council to another.
+In addition to the time series value associated with the site and measurement, all other auxiliary data associated with the SiteName, MeasurementName, and Time will be returned. These auxiliary data can vary quite a bit and might not be consistent from one Regional Council to another.
 
 By default, get_data returns an empty DataFrame when the server answers with an error, and when the measurement is not in the site's MeasurementList. An empty window and a request that cannot succeed then look the same. Pass raise_errors=True to raise a ValueError instead. A server error is raised with the server's own text, for example "No data from 1-Jan-2030 00:00:00 to 2-Jan-2030 00:00:00".
 
@@ -163,19 +163,9 @@ If you run into an issue with your Hilltop server, you can debug via the browser
   print(url)
 
 
-Legacy modules
-----------------
-
-.. note::
-  This section is only for achiving the legacy modules. Users should not normally use these. Please use the new Hilltop class described above.
-
-Web service
-~~~~~~~~~~~~
-The web service calls are simpler and more straightforward than the other two options. No extra setup is needed other than already having a Hilltop server to query. See the doc called "server.doc" for more details about the web service calls.
-
-Data access
-____________
-The function names are based on the associated Hilltop function names from the COM module. There is also an additional function specific to water quality samples. Below are an actual working examples!
+Web service functions
+----------------------
+The Hilltop class described above is built on the functions of the web_service module. You can also call these functions directly, but the Hilltop class is simpler for most work. The `official Hilltop server doc <https://github.com/mullenkamp/hilltop-py/raw/master/sphinx/source/docs/Hilltop_Server_Manual.doc>`_ describes the web service calls themselves.
 
 Import the module and set the appropriate parameters.
 
@@ -252,9 +242,15 @@ If you run into an issue with your Hilltop server, you can debug via the browser
   print(url)
 
 
+Legacy modules
+----------------
+
+.. note::
+  The two modules below are no longer maintained. Please use the Hilltop class described above.
+
 COM module
 ~~~~~~~~~~~
-The following documentation describes how to set up and use the COM module functions. The COM module is no longer maintained!
+The following documentation describes how to set up and use the COM module functions.
 
 Install pywin32
 ________________
@@ -271,7 +267,7 @@ Hilltop Manager needs to be added into the Windows registry. This can be done fo
 
 Run makepy_hilltop
 __________________
-The COM utility must be built for hilltop to access it's functions. This is all wrapped in a single function. Once Hydrolib is properly registered, run makepy_hilltop without any parameters and you should be ready to use the COM functions.
+The COM utility must be built for hilltop to access its functions. This is all wrapped in a single function. Once Hydrolib is properly registered, run makepy_hilltop without any parameters and you should be ready to use the COM functions.
 
 .. code-block:: python
 
@@ -299,7 +295,7 @@ The function names are based on the associated Hilltop function names. Since fun
 
 Native Python module
 ~~~~~~~~~~~~~~~~~~~~~~
-The following documentation describes how to set up and use the module functions built upon the native python module. The Native Hilltop Python module is no longer maintained!
+The following documentation describes how to set up and use the module functions built upon the native python module.
 
 Python path to Hilltop.pyd
 ____________________________

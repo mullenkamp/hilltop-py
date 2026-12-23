@@ -12,8 +12,25 @@ Hilltop class
   :undoc-members:
 
 
+Web service functions
+----------------------
+
+.. autofunction:: hilltoppy.web_service.build_url
+
+.. autofunction:: hilltoppy.web_service.site_list
+
+.. autofunction:: hilltoppy.web_service.site_info
+
+.. autofunction:: hilltoppy.web_service.collection_list
+
+.. autofunction:: hilltoppy.web_service.measurement_list
+
+.. autofunction:: hilltoppy.web_service.get_data
+
+
 Legacy modules
 ---------------
+These modules are no longer maintained.
 
 COM module
 ~~~~~~~~~~~
@@ -34,27 +51,3 @@ Native Hilltop Python module
 .. autofunction:: hilltoppy.hilltop.measurement_list
 
 .. autofunction:: hilltoppy.hilltop.get_data
-
-Web service
-~~~~~~~~~~~~
-
-.. autofunction:: hilltoppy.web_service.build_url
-
-.. autofunction:: hilltoppy.web_service.site_list
-
-.. autofunction:: hilltoppy.web_service.site_info
-
-.. autofunction:: hilltoppy.web_service.collection_list
-
-.. autofunction:: hilltoppy.web_service.measurement_list
-
-.. autofunction:: hilltoppy.web_service.get_data
-
-
-API Pages
----------
-
-.. currentmodule:: hilltoppy
-.. autosummary::
-  :template: autosummary.rst
-  :toctree: package_references/
