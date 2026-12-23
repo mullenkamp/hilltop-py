@@ -37,12 +37,12 @@ cd sphinx && make html
 
 ### Data Flow
 
-All interfaces follow the same pattern: build a Hilltop web service URL → HTTP GET with retry (3 attempts at 10/20/30s backoff) → parse XML response with ElementTree → convert to pandas DataFrame.
+All interfaces follow the same pattern: build a Hilltop web service URL → HTTP GET with retry (4 attempts, 10/20/30 s apart) → parse XML response with ElementTree → convert to pandas DataFrame.
 
 ### Key Conventions
 
 - **Pydantic 2** (`pydantic>=2`) is used for data models
-- **Never drop what a server sends without a message.** Councils use their own type names, so accept any text; a row that cannot be read is left out with a `logger.warning` that names the site, the datasource and the reason
+- **Never drop what a server sends without a message.** Servers send type names that no Hilltop document lists, so accept any text; a row that cannot be read is left out with a `logger.warning` that names the site, the datasource and the reason
 - Read identifiers, names and units as raw text, never through `convert_value` (it reads the units `m3` as a time of day)
 - All public API methods return **pandas DataFrames**
 - Functions accept `**kwargs` passed through to `requests` (e.g., `verify=False` for SSL issues)
@@ -51,7 +51,11 @@ All interfaces follow the same pattern: build a Hilltop web service URL → HTTP
 
 ## CI
 
-GitHub Actions runs on push to `dev` and PRs to `master`, testing Python 3.8/3.9/3.10 with flake8 + pytest.
+GitHub Actions runs on push to `dev` and PRs to `master`, testing Python 3.10 to 3.13 with flake8 + pytest.
+
+## Public docs
+
+`sphinx/source/` is published at https://hilltop-py.readthedocs.io. Read the Docs builds `latest` from `master` and `stable` from the newest release tag, and installs hilltop-py from the repository (`.readthedocs.yml`), so the API pages and the example outputs match the commit. Never pin a hilltop-py version in `sphinx/requirements.txt`: until 2.5.0 a pin kept the API pages at 2.3.1. The examples run against GWRC's live server during the build. When behaviour a user sees changes, update `usage.rst` in the same commit.
 
 ## Branch Strategy
 
