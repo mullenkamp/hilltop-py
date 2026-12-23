@@ -27,6 +27,10 @@ available_requests = ['SiteList', 'MeasurementList', 'CollectionList', 'GetData'
 ##############################################
 ### Data models
 
+# The three enums below are examples of what servers send, not a limit, and nothing here validates against them. The
+# councils send values that are not listed (Rain6, WindDirection, DepthProfile, CheckQualSeries, Histogram, ...), so
+# the DataSource model takes any text. They are kept only because other code may import them.
+
 
 class TSType(str, Enum):
     """
@@ -81,7 +85,7 @@ class Measurement(BaseModel):
     # Item: int = Field(..., description='The Measurement item position in the Data when NumItems in the DataSource > 1.')
     Units: Optional[str] = Field(default=None, description="The units of the data.")
     Precision: int = Field(..., description='The precision of the data as the number of decimal places.')
-    Divisor: Optional[int] = Field(default=None, description="Divide the data by the divisor to get the appropriate Units.")
+    Divisor: Optional[Union[int, float]] = Field(default=None, description="Divide the data by the divisor to get the appropriate Units.")
     MeasurementGroup: Optional[str] = Field(default=None, description="I've only seen Virtual Measurements so far...")
     VMStart: Optional[datetime] = Field(default=None, description="The start time of the virtual measurement.")
     VMFinish: Optional[datetime] = Field(default=None, description="The end time of the virtual measurement.")
@@ -96,9 +100,9 @@ class DataSource(BaseModel):
     SiteName: str
     DataSourceName: str
     # NumItems: int = Field(..., description='The Number of Measurements grouped per GetData request. If this is greater than 1, then any GetData request to a Measurement will return more than one Measurement Data.')
-    TSType: TSType
-    DataType: DataType
-    Interpolation: Interpolation
+    TSType: str = Field(..., description='The time series type, such as StdSeries or CheckSeries. Any text is accepted.')
+    DataType: str = Field(..., description='The data type, such as SimpleTimeSeries, Rain6 or WQData. Any text is accepted.')
+    Interpolation: str = Field(..., description='The interpolation, such as Instant, Incremental or Discrete. Any text is accepted.')
     From: Optional[datetime] = None
     To: Optional[datetime] = None
 

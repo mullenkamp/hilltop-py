@@ -4,11 +4,16 @@ Created on 2022-07-25
 
 @author: MichaelEK
 """
+import logging
+
 import pandas as pd
 import numpy as np
 from hilltoppy.utils import convert_value, get_hilltop_xml, convert_mowsecs, build_url
 from hilltoppy import web_service as ws
 from typing import List, Union
+
+logger = logging.getLogger(__name__)
+
 ############################################
 ### Parameters
 
@@ -215,14 +220,21 @@ class Hilltop(object):
 
         try:
             output1 = ws.measurement_list(self.base_url, self.hts, site, measurement=measurement, timeout=self.timeout, **self._requests_kwargs)
-        except ValueError:
+        except ValueError as err:
+            logger.warning('Site %r: the MeasurementList could not be read, so an empty list is returned: %s', site, err)
             return pd.DataFrame(columns=['SiteName', 'MeasurementName'])
 
         ## Populate cache
+        ## A check series can share a standard series' name. The standard one is kept, for get_data's tstype='Check' too
         if not output1.empty:
+            rows = {}
             for _, row in output1.iterrows():
                 row_dict = {k: v for k, v in row.to_dict().items() if pd.notna(v)}
-                self._measurements[site][row['MeasurementName'].lower()] = row_dict
+                name = row['MeasurementName'].lower()
+                if name in rows and rows[name]['TSType'] == 'StdSeries' and row_dict['TSType'] != 'StdSeries':
+                    continue
+                rows[name] = row_dict
+            self._measurements[site].update(rows)
 
         ## Filter by measurement
         if isinstance(measurement, str):
@@ -342,7 +354,7 @@ class Hilltop(object):
         meas1 = tree1.find('Measurement')
 
         if meas1 is not None:
-            item_num = m_dict1['Item']
+            item_num = int(m_dict1['Item'])  # a float when another measurement of the site has no Item
 
             if (m_dict1['DataType'] in ['GaugingResults']) or (m_dict1['DataSourceName'] in ['Gauging Results']):
                 data1 = meas1.find('Data').findall('V')
