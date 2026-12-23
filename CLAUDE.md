@@ -32,7 +32,7 @@ cd sphinx && make html
 
 - **`hilltoppy.mountain_top.Hilltop`** — Primary OOP interface (v2 API, recommended). Instantiate with `base_url` and `hts` file name, then call methods like `get_site_list()`, `get_measurement_list()`, `get_data()`.
 - **`hilltoppy.web_service`** — Functional interface with standalone functions (`site_list()`, `measurement_list()`, `get_data()`, etc.) that take `base_url` and `hts` as parameters each call.
-- **`hilltoppy.utils`** — Shared internals: Pydantic v1 data models (`Site`, `Measurement`, `DataSource`, enums like `TSType`, `DataType`), URL building (`build_url()`), XML fetching with retry logic (`get_hilltop_xml()`), and value/timestamp conversion.
+- **`hilltoppy.utils`** — Shared internals: Pydantic data models (`Site`, `Measurement`, `DataSource`; the enums `TSType`, `DataType` and `Interpolation` are examples only, nothing validates against them), URL building (`build_url()`), XML fetching with retry logic (`get_hilltop_xml()`), and value/timestamp conversion.
 - **`hilltoppy.com`** / **`hilltoppy.hilltop`** — Legacy Windows COM-based interfaces (maintained for backward compatibility).
 
 ### Data Flow
@@ -41,11 +41,13 @@ All interfaces follow the same pattern: build a Hilltop web service URL → HTTP
 
 ### Key Conventions
 
-- **Pydantic v1** (`pydantic<2`) is used for data models with orjson serialization
+- **Pydantic 2** (`pydantic>=2`) is used for data models
+- **Never drop what a server sends without a message.** Councils use their own type names, so accept any text; a row that cannot be read is left out with a `logger.warning` that names the site, the datasource and the reason
+- Read identifiers, names and units as raw text, never through `convert_value` (it reads the units `m3` as a time of day)
 - All public API methods return **pandas DataFrames**
 - Functions accept `**kwargs` passed through to `requests` (e.g., `verify=False` for SSL issues)
 - NumPy-style docstrings
-- Tests are **integration tests** that connect to live Hilltop servers (e.g., `http://hilltop.gw.govt.nz/`)
+- `tests/test_offline.py` runs without a network (a fake server); the other tests are **integration tests** that connect to live Hilltop servers (e.g., `http://hilltop.gw.govt.nz/`)
 
 ## CI
 

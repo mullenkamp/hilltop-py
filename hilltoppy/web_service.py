@@ -4,13 +4,56 @@ Created on Tue May 29 10:12:11 2018
 
 @author: MichaelEK
 """
+import logging
+
 import pandas as pd
 import numpy as np
+from pydantic import ValidationError
 from hilltoppy.utils import convert_value, DataSource, Measurement, get_hilltop_xml, build_url
+
+logger = logging.getLogger(__name__)
+
+########################################
+### Parameters
+
+not_implemented_types = ['HydSection', 'HydFacecard']
+date_columns = ['From', 'To', 'VMStart', 'VMFinish']
 
 
 ########################################
 ### Functions
+
+
+def _measurement_fields(element, name_tag):
+    """
+    The fields of a Measurement (MeasurementList) or ItemInfo (GetData) element, as the text the server sent. The Measurement model converts the numbers and dates. convert_value must not be used here: it reads the units m2 and m3 as a time of day, and a name such as 1080 as a number.
+    """
+    m_dict = {c.tag: c.text for c in element if c.text is not None}
+
+    f_text_list = m_dict.get('Format', '').split('.')
+    m_dict['Precision'] = len(f_text_list[1]) if len(f_text_list) == 2 else 0
+    m_dict['MeasurementName'] = m_dict.pop(name_tag)
+
+    return m_dict
+
+
+def _check_dates(row):
+    """
+    Raise a ValueError for a date that pandas cannot hold (before 1677 in pandas 2), so that it costs its own row and not the whole site.
+    """
+    for col in date_columns:
+        if col in row:
+            pd.to_datetime(row[col], format='ISO8601')
+
+
+def _reason(err):
+    """
+    One line saying why a datasource or measurement could not be read.
+    """
+    if isinstance(err, ValidationError):
+        return '; '.join(f"{e['loc'][0]}: {e['msg']}" + ('' if e['type'] == 'missing' else f" (got {e['input']!r})") for e in err.errors())
+
+    return f'{type(err).__name__}: {err}'.splitlines()[0]
 
 
 def site_list(base_url, hts, location=None, measurement=None, collection=None, site_parameters=None, timeout=60, convert=True, **kwargs):
@@ -153,6 +196,8 @@ def measurement_list(base_url, hts, site, measurement=None, timeout=60, **kwargs
     """
     Function to query a Hilltop server for the measurement summary of a site.
 
+    Every time series type, data type and interpolation is returned, whatever its name. A datasource or measurement that cannot be read is left out with a logged warning that names it, and the rest of the site is returned. Three kinds of datasource are left out without a warning: those with no data type that the server marks NoData, and the HydSection and HydFacecard data types, which have not been implemented.
+
     Parameters
     ----------
     base_url : str
@@ -179,58 +224,47 @@ def measurement_list(base_url, hts, site, measurement=None, timeout=60, **kwargs
     tree1 = get_hilltop_xml(url, timeout=timeout, **kwargs)
 
     if tree1.find('Error') is not None:
-        raise ValueError('No results returned from URL request')
+        raise ValueError(f"No results returned from URL request: {tree1.find('Error').text}")
     data_sources = tree1.findall('DataSource')
 
     ### Extract data into list of dict - to represent the Hilltop structure
     data_list = []
 
-    if data_sources:
-        for d in data_sources:
-            ds_dict = {c.tag: c.text for c in d if c.text is not None}
-            if 'DataType' in ds_dict:
-                if not ds_dict['DataType'] in ['HydSection', 'HydFacecard']:
-                    ds_dict['SiteName'] = site
-                    data_source_name = d.attrib['Name']
-                    ds_dict['DataSourceName'] = data_source_name
-                    try:
-                        ds_dict1 = DataSource(**ds_dict).model_dump(exclude_none=True, mode='json')
+    for d in data_sources:
+        ds_dict = {c.tag: c.text for c in d if c.text is not None}
+        data_type = ds_dict.get('DataType')
 
-                        m_all = d.findall('Measurement')
-                        for m in m_all:
-                            m_dict = {c.tag: convert_value(c.text) for c in m}
+        ## The only datasources left out without a warning
+        if data_type in not_implemented_types or (data_type is None and d.find('NoData') is not None):
+            continue
 
-                            if 'Format' in m_dict:
-                                f_text_list = m_dict['Format'].split('.')
-                                if len(f_text_list) == 2:
-                                    precision = len(f_text_list[1])
-                                else:
-                                    precision = 0
-                            else:
-                                precision = 0
+        try:
+            ds_dict['SiteName'] = site
+            ds_dict['DataSourceName'] = d.attrib['Name']
+            ds_dict1 = DataSource(**ds_dict).model_dump(exclude_none=True, mode='json')
+            _check_dates(ds_dict1)
+        except Exception as err:
+            logger.warning('Site %r: datasource %r (%s/%s) could not be read and is left out: %s', site, d.attrib.get('Name'), ds_dict.get('TSType'), data_type, _reason(err))
+            continue
 
-                            m_dict['Precision'] = precision
+        for m in d.findall('Measurement'):
+            try:
+                m_dict1 = Measurement(**_measurement_fields(m, 'RequestAs')).model_dump(exclude_none=True, mode='json')
+                _check_dates(m_dict1)
+            except Exception as err:
+                logger.warning('Site %r: measurement %r of datasource %r (%s/%s) could not be read and is left out: %s', site, m.findtext('RequestAs') or m.attrib.get('Name'), d.attrib['Name'], ds_dict['TSType'], data_type, _reason(err))
+                continue
 
-                            m_dict['MeasurementName'] = m_dict.pop('RequestAs')
-
-                            m_dict1 = Measurement(**m_dict).model_dump(exclude_none=True, mode='json')
-                            m_dict1.update(ds_dict1)
-
-                            data_list.append(m_dict1)
-                    except Exception:
-                        pass
+            m_dict1.update(ds_dict1)
+            data_list.append(m_dict1)
 
     ## Convert output
     if data_list:
         output1 = pd.DataFrame(data_list)
 
-        output1['From'] = pd.to_datetime(output1['From'])
-        output1['To'] = pd.to_datetime(output1['To'])
-
-        if 'VMStart' in output1:
-            output1['VMStart'] = pd.to_datetime(output1['VMStart'])
-        if 'VMFinish' in output1:
-            output1['VMFinish'] = pd.to_datetime(output1['VMFinish'])
+        for col in date_columns:
+            if col in output1:
+                output1[col] = pd.to_datetime(output1[col], format='ISO8601')
 
         output1 = output1.set_index(['SiteName', 'MeasurementName']).reset_index()
     else:
@@ -297,8 +331,8 @@ def get_data(base_url, hts, site, measurement, from_date=None, to_date=None, agg
         ds_dict['SiteName'] = site
         data_source_name = ds.attrib['Name']
 
-        if ds_dict['DataType'] in ['HydSection', 'HydFacecard']:
-            raise NotImplementedError(' and '.join(['HydSection', 'HydFacecard']) +  ' Data Types have not been implemented.')
+        if ds_dict['DataType'] in not_implemented_types:
+            raise NotImplementedError(' and '.join(not_implemented_types) +  ' Data Types have not been implemented.')
 
         ds_dict['DataSourceName'] = data_source_name
         ds_dict1 = DataSource(**ds_dict).model_dump(exclude_none=True, mode='json')
@@ -307,21 +341,9 @@ def get_data(base_url, hts, site, measurement, from_date=None, to_date=None, agg
         measurements = ds.findall('ItemInfo')
 
         for m in measurements:
-            m_dict = {c.tag: convert_value(c.text) for c in m}
-            m_name = m_dict.pop('ItemName')
+            m_dict = _measurement_fields(m, 'ItemName')
 
-            if measurement.lower() == m_name.lower():
-                if 'Format' in m_dict:
-                    f_text_list = m_dict['Format'].split('.')
-                    if len(f_text_list) == 2:
-                        precision = len(f_text_list[1])
-                    else:
-                        precision = 0
-                else:
-                    precision = 0
-
-                m_dict['Precision'] = precision
-                m_dict['MeasurementName'] = m_name
+            if measurement.lower() == m_dict['MeasurementName'].lower():
                 m_dict['Item'] = int(m.attrib['ItemNumber'])
 
                 m_dict1 = Measurement(**m_dict).model_dump(exclude_none=True, mode='json')
@@ -332,13 +354,20 @@ def get_data(base_url, hts, site, measurement, from_date=None, to_date=None, agg
         ## Hilltop seems oddly inconsistant when it returns the measurements...
         ## If not, then get the measurement data from the measurement_list function
         if 'Item' not in ds_dict1:
-            ml = measurement_list(base_url, hts, site, measurement=measurement, output='dict', timeout=timeout)
-            for m in ml:
-                if m['MeasurementName'].lower() == measurement.lower():
-                    ds_dict1.update(m)
+            ml = measurement_list(base_url, hts, site, measurement=measurement, timeout=timeout, **kwargs)
+            rows = [m for m in ml.to_dict('records') if m['MeasurementName'].lower() == measurement.lower()]
+
+            ## A check series can share a standard series' name, so the row of the reply's own type goes last and wins
+            reply_type = ds_dict1['TSType']
+            rows.sort(key=lambda m: m['TSType'] == reply_type)
+            for m in rows:
+                ds_dict1.update({k: v for k, v in m.items() if pd.notna(v)})
+
+            if 'Item' not in ds_dict1:
+                raise ValueError(f'Measurement {measurement!r} is not in the MeasurementList of site {site!r}.')
 
         ## Parse the ts data
-        item_num = str(ds_dict1['Item'])
+        item_num = str(int(ds_dict1['Item']))  # a float when another measurement of the site has no Item
         data1 = meas1.find('Data').findall('E')
 
         data_list = []

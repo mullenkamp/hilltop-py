@@ -109,7 +109,11 @@ The next step is to determine what types of **Measurements** are associated with
   site_meas.head()
 
 
-There are a lot of data associated with Site/Measurement combos. These include Units, Precision, From, and To. 
+There are a lot of data associated with Site/Measurement combos. These include Units, Precision, From, and To.
+
+The TSType, DataType, and Interpolation columns hold whatever text the server sends. Councils use many different types, so every type is returned. A measurement that cannot be read is left out, and a warning that names it is sent to the "hilltoppy" logger. The rest of the site is still returned. The HydSection and HydFacecard data types have not been implemented, so they are left out without a warning. The same applies to a data source with no data type that the server marks as NoData.
+
+A check series sometimes has the same measurement name as the standard series. The get_data method then reads the standard series. For such a name, do not use tstype='Check' with the Hilltop class. The values may come from the wrong column.
 
 If all you want to know is what measurements exist in the hts file (regardless of the sites associated with them), there's a method for that! It does take some time for the Hilltop server to process this request though (and the Hilltop server might fail if the hts file is too big).
 
