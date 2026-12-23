@@ -111,6 +111,10 @@ The next step is to determine what types of **Measurements** are associated with
 
 There are a lot of data associated with Site/Measurement combos. These include Units, Precision, From, and To.
 
+In Hilltop, a Measurement is also associated to a **Data Source**. Conceptually, the Data Source represents the actual observation or measurement from the source, while the Measurement is a value derived from the Data Source. In many cases, the Measurement Name and the Data Source Name are the same, but there are instances where there are multiple Measurements per Data Source. For example, a Data Source Name of "Water Level" (which normally represents a surface water level) may have a Measurement Name of both Water Level and Flow (since flow can be derived from water level).
+
+Hilltop also has the concept of **Virtual Measurements**. Virtual Measurements do not have data directly stored in the hts files. Rather, Hilltop simply stores the equation to convert an existing Measurement (that does contain data) into a Virtual Measurement when the user requests the data. This reduces data storage with a very minor overhead computational cost.
+
 The TSType, DataType, and Interpolation columns hold whatever text the server sends. Servers use many different types, so every type is returned. For example, some councils serve rainfall with a DataType of "Rain6", and wind direction with a DataType of "WindDirection". Use these columns to select the measurements you want:
 
 
@@ -165,81 +169,19 @@ If you run into an issue with your Hilltop server, you can debug via the browser
 
 Web service functions
 ----------------------
-The Hilltop class described above is built on the functions of the web_service module. You can also call these functions directly, but the Hilltop class is simpler for most work. The `official Hilltop server doc <https://github.com/mullenkamp/hilltop-py/raw/master/sphinx/source/docs/Hilltop_Server_Manual.doc>`_ describes the web service calls themselves.
-
-Import the module and set the appropriate parameters.
-
-
-.. code:: python
-
-    from hilltoppy import web_service as ws
-
-    base_url = 'http://hilltop.gw.govt.nz/'
-    hts = 'data.hts'
-    site = 'Akatarawa River at Hutt Confluence'
-    collection = 'WQ / Rivers and Streams'
-    measurement = 'Total Phosphorus'
-    from_date = '2012-01-22 10:50'
-    to_date = '2018-04-13 14:05'
-
-
-
-All data in Hilltop are stored in hts files. The top level objects in Hilltop are Sites, which can be queried by calling the site_list function. Calling it with only the base_url and hts will return all of the sites in an hts file. Adding the parameter location=True will return the Easting and Northing geographic coordinates (EPSG 2193), or location='LatLong' will return the Latitude and Longitude. There are other optional input parameters to site_list as well.
+The Hilltop class is built on the functions of the web_service module. You do not normally need to call them yourself. They are site_list, site_info, collection_list, measurement_list, and get_data. Each call stands on its own, so it takes the base_url and hts every time:
 
 
 .. ipython:: python
 
-  sites_out1 = ws.site_list(base_url, hts)
-  sites_out1.head()
+  from hilltoppy import web_service as ws
 
-  sites_out2 = ws.site_list(base_url, hts, location=True)
-  sites_out2.head()
-
-  sites_out3 = ws.site_list(base_url, hts, location='LatLong',
-                            measurement=measurement)
-  sites_out3.head()
-
-
-A Collection groups one or many Sites together and has its own function to return a dataframe of all the Sites and associated Collections. Note that not all hts files (and organisations) have collections.
-
-
-.. ipython:: python
-
-  collection1 = ws.collection_list(base_url, hts)
-  collection1.head()
-
-  sites_out4 = ws.site_list(base_url, hts, collection=collection)
-  sites_out4.head()
-
-
-The next step is to determine what types of Measurements are associated with the Sites. In Hilltop, a Measurement is also associated to a Data Source. Conceptually, the Data Source represents the actual observation or measurement from the source, while the Measurement is a value derived from the Data Source. In many cases, the Measurement Name and the Data Source Name are the same, but there are instances where there are multiple Measurements per Data Source. For example, a Data Source Name of "Water Level" (which normally represents a surface water level) may have a Measurement Name of both Water Level and Flow (since flow can be derived from water level). Hilltop also has the concept of Virtual Measurements. Virtual Measurements do not have data directly stored in the hts files. Rather, Hilltop simply stores the equation to convert an existing Measurement (that does contain data) into a Virtual Measurement when the user requests the data. This reduces data storage with a very minor overhead computational cost.
-
-In Hilltop, you must make a measurement_list function request to get all of the Data Sources and the associated Measurements.
-
-.. ipython:: python
-
-
-  meas_df = ws.measurement_list(base_url, hts, site)
-  meas_df.head()
-
-
-Once you know the Site Name and Measurement Name you want time series data for, then you make a request via the get_data function. The get_data function has a variety of parameters. Check the doc strings or package references for more details.
-
-.. ipython:: python
-
-
-  tsdata = ws.get_data(base_url, hts, site, measurement, from_date=from_date,
-                        to_date=to_date)
+  tsdata = ws.get_data(base_url, hts, site, measurement,
+                       from_date=from_date, to_date=to_date)
   tsdata.head()
 
 
-If you run into an issue with your Hilltop server, you can debug via the browser by using the build_url function.
-
-.. ipython:: python
-
-
-  url = ws.build_url(base_url, hts, 'MeasurementList', site)
-  print(url)
+The get_data function always raises a ValueError when the server answers with an error. See the :doc:`package references <package_references>` for the parameters of each function, and the `official Hilltop server doc <https://github.com/mullenkamp/hilltop-py/raw/master/sphinx/source/docs/Hilltop_Server_Manual.doc>`_ for the web service calls themselves.
 
 
 Legacy modules
