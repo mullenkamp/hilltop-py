@@ -15,6 +15,10 @@ formats:
 # conda:
 #     environment: sphinx/env.yml
 
+# hilltop-py itself is installed from this repository, so the API pages and the example outputs always match the version
+# being documented. Do not pin a released version in sphinx/requirements.txt.
 python:
   install:
     - requirements: sphinx/requirements.txt
+    - method: pip
+      path: .
