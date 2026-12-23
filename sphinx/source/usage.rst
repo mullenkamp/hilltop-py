@@ -111,7 +111,18 @@ The next step is to determine what types of **Measurements** are associated with
 
 There are a lot of data associated with Site/Measurement combos. These include Units, Precision, From, and To.
 
-The TSType, DataType, and Interpolation columns hold whatever text the server sends. Councils use many different types, so every type is returned. A measurement that cannot be read is left out, and a warning that names it is sent to the "hilltoppy" logger. The rest of the site is still returned. The HydSection and HydFacecard data types have not been implemented, so they are left out without a warning. The same applies to a data source with no data type that the server marks as NoData.
+The TSType, DataType, and Interpolation columns hold whatever text the server sends. Servers use many different types, so every type is returned. For example, some councils serve rainfall with a DataType of "Rain6", and wind direction with a DataType of "WindDirection". Use these columns to select the measurements you want:
+
+
+.. ipython:: python
+
+  site_meas.groupby(['TSType', 'DataType', 'Interpolation']).size()
+
+
+.. note::
+  Before version 2.5.0, a measurement was left out without any message if its type was not on a fixed list, if its units were m2 or m3 (with pandas 3), or if its divisor was not a whole number. If you used an earlier version to find out what a server has, run get_measurement_list again.
+
+A measurement that cannot be read is left out, and a warning that names it is sent to the "hilltoppy" logger. The rest of the site is still returned. The HydSection and HydFacecard data types have not been implemented, so they are left out without a warning. The same applies to a data source with no data type that the server marks as NoData.
 
 A check series sometimes has the same measurement name as the standard series. The get_data method then reads the standard series. For such a name, do not use tstype='Check' with the Hilltop class. The values may come from the wrong column.
 
@@ -140,11 +151,14 @@ In addition to the time series value associated with the site and measurement, a
 
 By default, get_data returns an empty DataFrame when the server answers with an error, and when the measurement is not in the site's MeasurementList. An empty window and a request that cannot succeed then look the same. Pass raise_errors=True to raise a ValueError instead. A server error is raised with the server's own text, for example "No data from 1-Jan-2030 00:00:00 to 2-Jan-2030 00:00:00".
 
+.. note::
+  Take care with gauging results (a DataType of "GaugingResults"). Hilltop marks a missing value with a negative number such as -1, so the get_data method of the Hilltop class leaves out every negative value. This also removes real negative values, such as a fall in stage during a gauging or a negative deviation from the rating. The get_data function of the web_service module returns every value, the missing ones included, but some servers round the values they send to it.
+
 If you run into an issue with your Hilltop server, you can debug via the browser by using the build_url function.
 
 
 .. ipython:: python
-  
+
   url = utils.build_url(base_url, hts, 'MeasurementList', site)
   print(url)
 
